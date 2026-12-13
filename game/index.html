@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moonlit Creel — a dusk-to-dawn fishing day</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #060a18; overflow: hidden;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: #f6ecd8; }
+  #stage { position: relative; width: 1280px; height: 720px; margin: 0 auto;
+    transform-origin: top center; }
+  canvas#game { position: absolute; inset: 0; width: 1280px; height: 720px; display: block; }
+  .glass { background: rgba(10, 16, 32, 0.72); border: 1px solid rgba(255, 190, 100, 0.35);
+    border-radius: 14px; backdrop-filter: blur(6px); box-shadow: 0 8px 28px rgba(0,0,0,0.45); }
+  button { font: inherit; color: #f6ecd8; background: rgba(38, 48, 78, 0.85);
+    border: 1px solid rgba(255, 190, 100, 0.4); border-radius: 10px;
+    padding: 7px 14px; cursor: pointer; transition: background 0.15s, transform 0.1s; }
+  button:hover { background: rgba(74, 62, 40, 0.9); }
+  button:active { transform: scale(0.97); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button.primary { background: linear-gradient(180deg, #e89a3c, #c46a1e); color: #fff8ea;
+    font-weight: 700; border-color: #ffd98a; }
+  .hidden { display: none !important; }
+
+  /* Top HUD bar */
+  #hud { position: absolute; top: 12px; left: 12px; right: 12px; height: 58px;
+    display: flex; align-items: center; gap: 18px; padding: 8px 16px; z-index: 5; }
+  #hud .brand { font-size: 21px; font-weight: 800; letter-spacing: 0.4px; color: #ffd98a;
+    white-space: nowrap; }
+  #hud .stat { line-height: 1.15; white-space: nowrap; }
+  #hud .stat small { display: block; font-size: 10.5px; text-transform: uppercase;
+    letter-spacing: 1.2px; color: #b8c4dc; }
+  #hud .stat b { font-size: 18px; color: #fff3d8; }
+  #hud .spacer { flex: 1; }
+  #activityBanner { position: absolute; top: 80px; left: 50%; transform: translateX(-50%);
+    padding: 5px 18px; font-size: 15px; font-weight: 600; color: #ffe2ae; z-index: 4;
+    border-radius: 999px; }
+
+  /* Spot selector, bottom-left */
+  #spotBar { position: absolute; left: 12px; bottom: 12px; z-index: 5;
+    display: flex; flex-direction: column; gap: 7px; padding: 10px; width: 232px; }
+  #spotBar h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 1.6px; color: #b8c4dc; }
+  .spotBtn { text-align: left; padding: 7px 11px; line-height: 1.25; }
+  .spotBtn b { font-size: 15px; display: block; }
+  .spotBtn span { font-size: 12px; color: #cfdaf0; }
+  .spotBtn.active { background: linear-gradient(180deg, rgba(232,154,60,0.85), rgba(160,88,26,0.85));
+    border-color: #ffd98a; color: #fff8ea; }
+  .spotBtn.active span { color: #ffe9c4; }
+
+  /* Action panel, bottom-centre: prompt + power / fight meters */
+  #actionPanel { position: absolute; left: 50%; transform: translateX(-50%); bottom: 12px;
+    width: 520px; padding: 12px 18px 14px; z-index: 5; text-align: center; }
+  #promptText { font-size: 19px; font-weight: 700; color: #fff3d8; min-height: 26px; }
+  #promptSub { font-size: 13.5px; color: #c4d2ea; min-height: 18px; margin-top: 2px; }
+  .meterLabel { display: flex; justify-content: space-between; font-size: 11.5px;
+    text-transform: uppercase; letter-spacing: 1.2px; color: #b8c4dc; margin: 9px 0 4px; }
+  .meter { position: relative; height: 18px; border-radius: 9px; overflow: hidden;
+    background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.22); }
+  #powerFill { height: 100%; width: 0%; background: linear-gradient(90deg, #5ab86a, #ffd76a, #e04a3a); }
+  #powerSweet { position: absolute; top: 0; bottom: 0; left: 62%; width: 24%;
+    border-left: 2px solid #fff3d8; border-right: 2px solid #fff3d8;
+    background: rgba(255, 243, 216, 0.22); }
+  #tensionBar { background: linear-gradient(90deg, #3a6bb8 0 22%, #3fae5a 22% 68%,
+    #e8a83c 68% 86%, #e04a3a 86% 100%); }
+  #tensionMarker { position: absolute; top: -2px; bottom: -2px; width: 5px; left: 10%;
+    background: #fff; border-radius: 3px; box-shadow: 0 0 8px rgba(0,0,0,0.8); }
+  .fillBar { height: 100%; transition: width 0.08s linear; }
+  #staminaFill { background: linear-gradient(90deg, #e86a9a, #f2a8c0); }
+  #distanceFill { background: linear-gradient(90deg, #4ab8d8, #8ae0f2); }
+  #fightCue { font-size: 24px; font-weight: 900; letter-spacing: 1px; min-height: 30px;
+    color: #ffd76a; text-shadow: 0 2px 10px rgba(0,0,0,0.7); }
+  #fightCue.surge { color: #ff7a5a; animation: pulse 0.32s infinite alternate; }
+  @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.09); } }
+
+  #toast { position: absolute; top: 128px; left: 50%; transform: translateX(-50%);
+    padding: 9px 22px; font-size: 18px; font-weight: 700; z-index: 6; border-radius: 999px;
+    opacity: 0; transition: opacity 0.25s; pointer-events: none; white-space: nowrap; }
+  #toast.show { opacity: 1; }
+
+  /* Overlay panels */
+  .panel { position: absolute; z-index: 10; padding: 22px 26px; }
+  .panel h2 { font-size: 27px; color: #ffd98a; margin-bottom: 6px; }
+  .panel h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 1.6px;
+    color: #b8c4dc; margin: 14px 0 7px; }
+  .panel .row { display: flex; gap: 10px; margin-top: 16px; }
+  .panel .row button { flex: 1; padding: 10px; font-size: 16px; }
+
+  #titlePanel { left: 50%; top: 50%; transform: translate(-50%, -54%); width: 620px;
+    text-align: center; }
+  #titlePanel h1 { font-size: 54px; color: #ffd98a; letter-spacing: 1px;
+    text-shadow: 0 4px 24px rgba(232,154,60,0.45); }
+  #titlePanel p { font-size: 16.5px; line-height: 1.5; color: #e8eef8; margin-top: 8px; }
+  #titlePanel .keys { font-size: 14px; color: #b8c4dc; margin-top: 12px; line-height: 1.7; }
+  #titlePanel .keys b { color: #ffe2ae; }
+  #startBtn { font-size: 21px; padding: 13px 44px; margin-top: 18px; }
+
+  #shopPanel { right: 14px; top: 80px; width: 604px; max-height: 632px; overflow-y: auto; padding: 16px 20px; }
+  #logPanel { right: 14px; top: 84px; width: 430px; max-height: 600px; overflow-y: auto; }
+  .shopItem { display: flex; align-items: center; gap: 10px; padding: 5px 10px;
+    border-radius: 10px; background: rgba(255,255,255,0.06); margin-bottom: 5px; }
+  .shopItem .info { flex: 1; line-height: 1.22; }
+  .shopItem .info b { font-size: 14.5px; }
+  .shopItem .info span { display: block; font-size: 11.5px; color: #c4d2ea; }
+  #shopPanel h3 { margin: 9px 0 5px; }
+  .shopGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .shopGrid.cols3 { grid-template-columns: repeat(3, 1fr); }
+  .shopGrid.cols4 { grid-template-columns: repeat(4, 1fr); }
+  .shopGrid .shopItem { flex-direction: column; align-items: stretch; margin-bottom: 0; }
+  .shopGrid .shopItem button { padding: 5px; }
+  #shopPanel .row { margin-top: 10px; }
+  #actionPanel.fightMode { padding: 8px 18px 10px; }
+  #actionPanel.fightMode .meter { height: 14px; }
+  #actionPanel.fightMode .meterLabel { margin: 6px 0 3px; }
+  #actionPanel.fightMode #promptText { font-size: 17px; min-height: 22px; }
+  .shopItem.equipped { outline: 1.5px solid #ffd98a; }
+  .logRow { display: flex; justify-content: space-between; padding: 5px 8px; font-size: 14.5px;
+    border-bottom: 1px solid rgba(255,255,255,0.08); }
+  .logTotals { font-size: 16px; font-weight: 700; color: #ffe2ae; margin-top: 10px; line-height: 1.55; }
+  .speciesGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 14px; font-size: 13.5px; }
+  .speciesGrid .missing { color: #7d8aa5; }
+
+  #catchPanel { left: 50%; top: 47%; transform: translate(-50%, -50%); width: 480px;
+    text-align: center; }
+  #catchPanel canvas { width: 420px; height: 190px; }
+  #catchName { font-size: 34px; font-weight: 900; color: #fff3d8; }
+  #catchRarity { font-size: 14px; font-weight: 800; letter-spacing: 2.5px; text-transform: uppercase; }
+  #catchStats { display: flex; justify-content: center; gap: 26px; margin-top: 10px; }
+  #catchStats div b { display: block; font-size: 24px; color: #ffd98a; }
+  #catchStats div span { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: #b8c4dc; }
+  #newBadge { display: inline-block; background: #e04a3a; color: #fff; font-weight: 900;
+    padding: 2px 12px; border-radius: 999px; font-size: 14px; margin-left: 8px;
+    transform: rotate(-4deg); vertical-align: middle; }
+
+  #summaryPanel { left: 50%; top: 50%; transform: translate(-50%, -52%); width: 540px;
+    text-align: center; }
+  #summaryBody { font-size: 17px; line-height: 1.75; color: #e8eef8; }
+  #summaryBody b { color: #ffd98a; }
+  #summaryScore { font-size: 40px; font-weight: 900; color: #ffd98a; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1280" height="720"></canvas>
+
+  <div id="hud" class="glass">
+    <div class="brand">🌙 Moonlit Creel</div>
+    <div class="stat"><small>Time</small><b id="clockLabel">Dawn</b></div>
+    <div class="stat"><small>Casts left</small><b id="castsLabel">18</b></div>
+    <div class="stat"><small>Spot</small><b id="spotLabel">Reed Shallows</b></div>
+    <div class="stat"><small>Coins</small><b id="coinsLabel">40</b></div>
+    <div class="stat"><small>Creel</small><b id="creelLabel">0 fish · 0 coins</b></div>
+    <div class="spacer"></div>
+    <button id="logBtn">📖 Log (L)</button>
+    <button id="shopBtn">🛒 Shop (S)</button>
+    <button id="muteBtn">🔊</button>
+  </div>
+  <div id="activityBanner" class="glass">Dawn — predators hunt the first light</div>
+  <div id="toast" class="glass"></div>
+
+  <div id="spotBar" class="glass"><h3>Fishing spot (1–4)</h3></div>
+
+  <div id="actionPanel" class="glass">
+    <div id="fightCue" class="hidden"></div>
+    <div id="promptText">Hold Space or mouse to charge your cast</div>
+    <div id="promptSub">Release in the pale sweet spot for depth and distance.</div>
+    <div id="powerWrap">
+      <div class="meterLabel"><span>Cast power</span><span id="depthLabel">depth —</span></div>
+      <div class="meter"><div id="powerFill"></div><div id="powerSweet"></div></div>
+    </div>
+    <div id="fightWrap" class="hidden">
+      <div class="meterLabel"><span>Line tension</span><span id="tensionLabel">keep it green</span></div>
+      <div class="meter" id="tensionBar"><div id="tensionMarker"></div></div>
+      <div class="meterLabel"><span>Fish stamina</span><span id="staminaLabel"></span></div>
+      <div class="meter"><div class="fillBar" id="staminaFill"></div></div>
+      <div class="meterLabel"><span>Distance to pier</span><span id="distanceLabel"></span></div>
+      <div class="meter"><div class="fillBar" id="distanceFill"></div></div>
+    </div>
+  </div>
+
+  <div id="titlePanel" class="panel glass">
+    <h1>🌙 Moonlit Creel</h1>
+    <p>One day on a lantern-lit lake, dawn to deep night. Pick a spot, read the
+       hour, cast into the sweet spot — then fight every fish by its surges:
+       reel when it rests, give line when it runs, and keep the tension green.</p>
+    <div class="keys">
+      <b>Hold / release Space or mouse</b> cast &nbsp;·&nbsp; <b>Space</b> hook on the “!”<br>
+      <b>Hold Space</b> reel &nbsp;·&nbsp; <b>release</b> on SURGE! &nbsp;·&nbsp;
+      <b>1–4</b> spots &nbsp;·&nbsp; <b>S</b> shop &nbsp;·&nbsp; <b>L</b> log &nbsp;·&nbsp; <b>M</b> mute
+    </div>
+    <button id="startBtn" class="primary">Start the day 🎣</button>
+    <div class="keys" id="bestDayLabel"></div>
+  </div>
+
+  <div id="shopPanel" class="panel glass hidden"></div>
+  <div id="logPanel" class="panel glass hidden"></div>
+
+  <div id="catchPanel" class="panel glass hidden">
+    <div id="catchRarity">Common</div>
+    <div><span id="catchName">Amber Perch</span><span id="newBadge" class="hidden">NEW!</span></div>
+    <canvas id="catchArt" width="840" height="380"></canvas>
+    <div id="catchStats"></div>
+    <div class="row">
+      <button id="keepBtn" class="primary">Keep in creel</button>
+      <button id="sellNowBtn">Sell now</button>
+    </div>
+  </div>
+
+  <div id="summaryPanel" class="panel glass hidden">
+    <h2>🌙 The day is done</h2>
+    <div id="summaryBody"></div>
+    <div id="summaryScore"></div>
+    <div class="row"><button id="restartBtn" class="primary">Fish another day</button></div>
+  </div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
